@@ -222,14 +222,14 @@ async function loadFood(){
 }
 let trainingSetCount=0,activeWorkout=null,trainingBusy=false,trainingHistory=[];
 
-function trainingDay(value){const d=new Date(value);return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Luxembourg',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
+function trainingDay(value){const d=new Date(value);return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Luxembourg',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 function trainingName(row){return String(row.exercise_name||'Exercício').replace(/\s*·\s*S\d+(?:\s*·.*)?$/i,'').trim()}
 function trainingStats(rows){
   let sets=0,reps=0,volume=0,fail=0,cardio=0;const names=new Set();
   for(const r of rows){const rr=Array.isArray(r.reps)?r.reps:[];const n=rr.reduce((a,b)=>a+Number(b||0),0);
     if(!rr.length){cardio+=Number(r.duration_min||0);continue}
     names.add(trainingName(r));sets+=Number(r.sets||rr.length||1);reps+=n;volume+=Number(r.weight_kg||0)*n;
-    fail+=(r.rir||[]).filter(v=>v===0).length||(/falha muscular/i.test(r.notes||'')?1:0);
+    fail+=(r.rir||[]).filter(v=>v===0).length||(/(?:^|[.;·]\s*)falha muscular/i.test(r.notes||'')?1:0);
   }
   return {sets,reps,volume,fail,cardio,exercises:names.size}
 }
@@ -242,7 +242,7 @@ function setupWorkoutPanel(){
   const form=$('tDate').closest('.card'), panel=document.createElement('div');
   panel.id='workoutControls';panel.innerHTML='<h3>🏋 Treino em curso</h3><p id="workoutStatus" class="muted"></p><button id="workoutStart" class="btn full" type="button">Iniciar treino</button><button id="workoutFinish" class="btn secondary full hidden" type="button" style="margin-top:8px">Terminar treino</button><div id="workoutLive" style="margin:12px 0"></div><hr>';
   form.prepend(panel);const mode=document.createElement('div');
-  mode.innerHTML='<label>Tipo de exercício</label><select id="trainingType"><option value="strength">Musculação</option><option value="cardio">Aquecimento / cardio</option></select><div id="trainingCardio" class="hidden"><label>Duração (minutos)</label><input id="trainingMinutes" type="number" min="0.1" step="0.1"><label>Distância (metros, opcional)</label><input id="trainingDistance" type="number" min="0"><label>Nível / resistência (opcional)</label><input id="trainingLevel"></div><label>Observações (opcional)</label><input id="trainingNotes" placeholder="Sensações, técnica…">';
+  mode.innerHTML='<label>Tipo de exercício</label><select id="trainingType"><option value="strength">Musculação</option><option value="cardio">Aquecimento / cardio</option></select><div id="trainingCardio" class="hidden"><label>Duração (minutos)</label><input id="trainingMinutes" type="number" min="1" step="1"><label>Distância (metros, opcional)</label><input id="trainingDistance" type="number" min="0"><label>Nível / resistência (opcional)</label><input id="trainingLevel"></div><label>Observações (opcional)</label><input id="trainingNotes" placeholder="Sensações, técnica…">';
   $('tSetRows').before(mode);
   $('trainingType').onchange=()=>{const c=$('trainingType').value==='cardio';$('trainingCardio').classList.toggle('hidden',!c);$('tSetRows').classList.toggle('hidden',c);$('addSet').classList.toggle('hidden',c)};
   $('workoutStart').onclick=()=>workoutAction(false);$('workoutFinish').onclick=()=>workoutAction(true);
@@ -263,7 +263,7 @@ async function workoutAction(finish){
       $('tDate').value=nowLocal();
     }
     await loadExercises();loadDashboard();toast(finish?'Sessão terminada.':'Sessão em curso.',true);
-  }catch(e){toast(e.message,false)}finally{trainingBusy=false}
+  }catch(e){toast(e.message,false)}finally{trainingBusy=false;$('saveExercise').disabled=!activeWorkout}
 }
 function renderWorkoutHistory(){
   const filter=$('trainingFilter').value;
@@ -274,7 +274,7 @@ function renderWorkoutHistory(){
     const duration=g.end?Math.max(0,Math.round((new Date(g.end)-new Date(g.start))/60000)):null;
     const details=[...map].map(([name,rows])=>'<div class="item"><b>'+esc(name)+'</b>'+rows.map((r,i)=>{
       const rr=r.reps||[],isCardio=!rr.length;const desc=isCardio?(r.duration_min!=null?trainingNumber(r.duration_min)+' min':'Cardio'):(rr.map(v=>esc(v)).join(', ')+' reps'+(r.weight_kg!=null?' × '+trainingNumber(r.weight_kg)+' kg':''));
-      return '<div style="margin-top:5px"><small>Série '+(i+1)+' · '+desc+((r.rir||[]).includes(0)||/falha muscular/i.test(r.notes||'')?' · Falha muscular':'')+'</small>'+(r.notes?'<div class="muted" style="font-size:11px">'+esc(r.notes)+'</div>':'')+'</div>'
+      return '<div style="margin-top:5px"><small>Série '+(i+1)+' · '+desc+((r.rir||[]).includes(0)||/(?:^|[.;·]\s*)falha muscular/i.test(r.notes||'')?' · Falha muscular':'')+'</small>'+(r.notes?'<div class="muted" style="font-size:11px">'+esc(r.notes)+'</div>':'')+'</div>'
     }).join('')+'</div>').join('');
     return '<details class="item" '+(g.id===activeWorkout?.id?'open':'')+'><summary style="cursor:pointer"><b>'+esc(new Date(g.start).toLocaleDateString(locale()))+' · '+esc(g.title||'Treino')+'</b><div class="muted">'+(g.legacy?'Histórico agrupado por dia · ':g.end?'Concluído · ':'Em curso · ')+(duration!==null?duration+' min · ':'')+st.exercises+' exercícios · '+st.sets+' séries</div><div>'+trainingNumber(st.volume)+' kg · '+st.reps+' reps · '+st.fail+' falhas'+(st.cardio?' · '+trainingNumber(st.cardio)+' min cardio':'')+'</div></summary>'+details+'</details>'
   }).join('')||'<div class="muted">Nenhum treino encontrado.</div>';
@@ -343,7 +343,7 @@ $('saveExercise').onclick=async()=>{
   const at=new Date($('tDate').value||Date.now()).getTime();if(!Number.isFinite(at)){toast('Data inválida.',false);return}
   const base={user_id:user.id,session_id:activeWorkout.id,muscle_group:muscle,machine_name:$('tMachine').selectedOptions[0]?.dataset.name||null};
   let payload;
-  if(cardio){const mins=Number($('trainingMinutes').value);if(!Number.isFinite(mins)||mins<=0){toast('Indica a duração.',false);return}
+  if(cardio){const mins=Number($('trainingMinutes').value);if(!Number.isInteger(mins)||mins<=0){toast('Indica a duração.',false);return}
     const distance=$('trainingDistance').value,level=$('trainingLevel').value.trim();
     payload=[{...base,logged_at:new Date(at).toISOString(),exercise_name:name,weight_kg:null,sets:1,reps:[],duration_min:Math.max(1,Math.round(mins)),notes:[notes,distance?distance+' m':'',level?'Resistência: '+level:'',mins!==Math.round(mins)?'Duração exata: '+mins+' min':''].filter(Boolean).join(' · ')||null}];
   }else{
@@ -355,7 +355,7 @@ $('saveExercise').onclick=async()=>{
   try{const {data:open,error:check}=await sb.from('workout_sessions').select('id').eq('user_id',user.id).eq('id',activeWorkout.id).is('ended_at',null).maybeSingle();if(check)throw check;if(!open)throw Error('Sessão já terminada. Atualiza o treino.');
     const {error}=await sb.from('exercise_logs').insert(payload);if(error)throw error;
     resetTrainingForm();$('trainingNotes').value='';$('trainingMinutes').value='';$('trainingDistance').value='';$('trainingLevel').value='';toast('Exercício guardado na sessão.',true);await loadExercises();loadDashboard();
-  }catch(e){toast(e.message,false)}finally{trainingBusy=false;$('saveExercise').disabled=false}
+  }catch(e){toast(e.message,false)}finally{trainingBusy=false;$('saveExercise').disabled=!activeWorkout}
 };
 async function seedTodayWorkout(){
   const key='jpgym_seed_2026_09_26_'+user.id;if(localStorage.getItem(key))return;
